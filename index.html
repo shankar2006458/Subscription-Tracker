@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="en" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Subscription Tracker</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+  <script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: {
+        heading: ['Space Mono', 'monospace'],
+        body: ['DM Sans', 'sans-serif']
+      },
+      colors: {
+        surface: '#1a1a2e',
+        card: '#16213e',
+        accent: '#e94560',
+        accentAlt: '#0f3460',
+        textMain: '#eaeaea'
+      }
+    }
+  }
+}
+</script>
+  <style>
+html, body { height: 100%; margin: 0; }
+.view { display: none; }
+.view.active { display: block; }
+.sidebar-overlay { display: none; }
+.sidebar-overlay.active { display: block; }
+.sidebar { transform: translateX(-100%); transition: transform 0.3s ease; }
+.sidebar.active { transform: translateX(0); }
+.modal-overlay { display: none; }
+.modal-overlay.active { display: flex; }
+.card-hover { transition: transform 0.2s, box-shadow 0.2s; }
+.card-hover:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(233,69,96,0.15); }
+.fade-in { animation: fadeIn 0.3s ease; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); }
+.removing {
+  animation: slideOut 0.4s ease forwards;
+}
+
+@keyframes slideOut {
+  0% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+.popup-enter {
+  animation: popupIn 0.3s ease;
+}
+
+@keyframes popupIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.9) translateY(20px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+</style>
+  <style>body { box-sizing: border-box; }</style>
+ </head>
+ <body class="h-full bg-surface text-textMain font-body flex flex-col">
+  <div id="app" class="h-full w-full flex flex-col">
+   <!-- Header -->
+   <header class="w-full bg-card border-b border-white/10 px-4 py-3 flex items-center justify-between sticky top-0 z-40">
+    <h1 id="appTitle" class="font-heading text-lg font-bold text-accent tracking-tight">Subscription Tracker</h1>
+    <nav class="hidden md:flex gap-2 items-center">
+     <button onclick="switchView('alerts')" id="navAlerts" class="nav-link flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors"><span>Alerts</span><span id="alertBadge" class="hidden bg-red-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">0</span></button> <button onclick="switchView('dashboard')" id="navDash" class="nav-link px-4 py-2 rounded-lg text-sm font-medium transition-colors">Dashboard</button> <button onclick="switchView('subscriptions')" id="navSubs" class="nav-link px-4 py-2 rounded-lg text-sm font-medium transition-colors">Subscriptions</button> <button onclick="switchView('history')" id="navHistory" class="nav-link px-4 py-2 rounded-lg text-sm font-medium transition-colors">Payment History</button>
+    </nav><button onclick="toggleSidebar()" class="md:hidden p-2 rounded-lg hover:bg-white/10 transition-colors"> <i data-lucide="menu" class="w-5 h-5"></i> </button>
+   </header><!-- Mobile Sidebar Overlay -->
+   <div id="sidebarOverlay" class="sidebar-overlay fixed inset-0 bg-black/60 z-50" onclick="toggleSidebar()"></div>
+   <aside id="sidebar" class="sidebar fixed top-0 left-0 h-full w-64 bg-card z-50 border-r border-white/10 p-6 flex flex-col gap-2">
+    <div class="flex items-center justify-between mb-6">
+     <span class="font-heading text-accent font-bold">Menu</span> <button onclick="toggleSidebar()" class="p-1 rounded hover:bg-white/10"><i data-lucide="x" class="w-5 h-5"></i></button>
+    </div><button onclick="switchView('alerts');toggleSidebar()" class="text-left px-4 py-3 rounded-xl hover:bg-accentAlt/50 transition-colors flex items-center gap-3"><i data-lucide="bell" class="w-4 h-4"></i> <span>Alerts</span> <span id="alertBadgeMobile" class="hidden ml-auto bg-red-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">0</span></button> <button onclick="switchView('dashboard');toggleSidebar()" class="text-left px-4 py-3 rounded-xl hover:bg-accentAlt/50 transition-colors flex items-center gap-3"><i data-lucide="layout-dashboard" class="w-4 h-4"></i> Dashboard</button> <button onclick="switchView('subscriptions');toggleSidebar()" class="text-left px-4 py-3 rounded-xl hover:bg-accentAlt/50 transition-colors flex items-center gap-3"><i data-lucide="list" class="w-4 h-4"></i> Subscriptions</button> <button onclick="switchView('history');toggleSidebar()" class="text-left px-4 py-3 rounded-xl hover:bg-accentAlt/50 transition-colors flex items-center gap-3"><i data-lucide="history" class="w-4 h-4"></i> Payment History</button>
+   </aside><!-- Main Content -->
+   <main class="flex-1 w-full overflow-auto">
+    <!-- Alerts View -->
+    <section id="view-alerts" class="view fade-in max-w-5xl mx-auto p-4 md:p-8 space-y-6">
+     <div>
+      <h2 class="font-heading text-lg font-bold mb-2">⚡ Alerts</h2>
+      <p class="text-textMain/50 text-sm">Payment reminders and urgent notifications</p>
+     </div>
+     <div id="alertsPageList" class="space-y-3"></div>
+     <div id="alertsPageEmpty" class="hidden text-center py-20">
+      <div class="inline-block p-4 rounded-full bg-emerald-500/20 mb-4"><i data-lucide="check-circle" class="w-10 h-10 text-emerald-400"></i>
+      </div>
+      <p class="text-textMain/50 mb-2">All set!</p>
+      <p class="text-textMain/40 text-sm">No pending payment alerts</p>
+     </div>
+    </section><!-- Dashboard View -->
+    <section id="view-dashboard" class="view active fade-in max-w-5xl mx-auto p-4 md:p-8 space-y-6">
+     <!-- Total Spend -->
+     <div class="bg-gradient-to-br from-accent/20 to-accentAlt/30 border border-accent/30 rounded-2xl p-6 md:p-8">
+      <p class="text-sm text-textMain/60 font-medium uppercase tracking-wider mb-1">Total Monthly Spend</p>
+      <p id="totalSpend" class="font-heading text-4xl md:text-5xl font-bold text-accent">₹0.00</p>
+      <p id="subCount" class="text-sm text-textMain/50 mt-2">0 active subscriptions</p>
+     </div>
+     <div class="grid md:grid-cols-2 gap-6">
+      <!-- Upcoming Payments -->
+      <div class="bg-card rounded-2xl border border-white/10 p-6">
+       <h2 class="font-heading text-sm font-bold uppercase tracking-wider text-textMain/60 mb-4">Upcoming Payments</h2>
+       <div id="upcomingList" class="space-y-3"></div>
+      </div><!-- Category Chart -->
+      <div class="bg-card rounded-2xl border border-white/10 p-6">
+       <h2 class="font-heading text-sm font-bold uppercase tracking-wider text-textMain/60 mb-4">Spending by Category</h2>
+       <div id="chartContainer" class="flex items-center justify-center" style="height:250px">
+        <canvas id="categoryChart"></canvas>
+       </div>
+       <p id="chartEmpty" class="text-center text-textMain/40 text-sm hidden">No data yet</p>
+      </div>
+     </div>
+    </section><!-- Subscriptions View -->
+    <section id="view-subscriptions" class="view fade-in max-w-6xl mx-auto p-4 md:p-8">
+     <div class="flex items-center justify-between mb-6">
+      <h2 class="font-heading text-lg font-bold">All Subscriptions</h2><button onclick="openModal()" class="hidden md:flex items-center gap-2 bg-accent hover:bg-accent/80 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors"> <i data-lucide="plus" class="w-4 h-4"></i> Add New </button>
+     </div>
+     <div id="subsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+     <div id="subsEmpty" class="hidden text-center py-20">
+      <div class="inline-block p-4 rounded-full bg-accentAlt/30 mb-4"><i data-lucide="inbox" class="w-10 h-10 text-textMain/40"></i>
+      </div>
+      <p class="text-textMain/50 mb-4">No subscriptions yet</p><button onclick="openModal()" class="bg-accent hover:bg-accent/80 text-white px-6 py-2.5 rounded-xl text-sm font-semibold transition-colors">Add Your First</button>
+     </div>
+    </section><!-- Payment History View -->
+    <section id="view-history" class="view fade-in max-w-4xl mx-auto p-4 md:p-8">
+     <h2 class="font-heading text-lg font-bold mb-6">Payment History</h2>
+     <div id="historyContainer" class="space-y-4"></div>
+     <div id="historyEmpty" class="hidden text-center py-20">
+      <div class="inline-block p-4 rounded-full bg-accentAlt/30 mb-4"><i data-lucide="receipt" class="w-10 h-10 text-textMain/40"></i>
+      </div>
+      <p class="text-textMain/50">No payment history yet</p>
+     </div>
+    </section>
+   </main><!-- FAB --> <button onclick="openModal()" id="fab" class="fixed bottom-6 right-6 w-14 h-14 bg-accent hover:bg-accent/80 text-white rounded-full shadow-lg shadow-accent/30 flex items-center justify-center transition-all hover:scale-110 z-30"> <i data-lucide="plus" class="w-6 h-6"></i> </button> <!-- Modal -->
+   <div id="modalOverlay" class="modal-overlay fixed inset-0 bg-black/70 z-50 items-center justify-center p-4">
+    <div class="bg-card border border-white/10 rounded-2xl w-full max-w-md max-h-[90%] overflow-auto p-6 space-y-4">
+     <div class="flex items-center justify-between">
+      <h3 id="modalTitle" class="font-heading text-base font-bold">Add Subscription</h3><button onclick="closeModal()" class="p-1 rounded hover:bg-white/10"><i data-lucide="x" class="w-5 h-5"></i></button>
+     </div>
+     <form id="subForm" class="space-y-3" onsubmit="handleFormSubmit(event)">
+      <input type="hidden" id="editId">
+      <div>
+       <label for="fName" class="block text-xs text-textMain/50 mb-1">Name</label> <input id="fName" type="text" required class="w-full bg-surface border border-white/10 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-accent/50 transition-colors" placeholder="Netflix, Spotify...">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+       <div>
+        <label for="fPrice" class="block text-xs text-textMain/50 mb-1">Price</label> <input id="fPrice" type="number" step="0.01" min="0" required class="w-full bg-surface border border-white/10 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-accent/50 transition-colors" placeholder="9.99">
+       </div>
+       <div>
+        <label for="fCycle" class="block text-xs text-textMain/50 mb-1">Billing Cycle</label> <select id="fCycle" class="w-full bg-surface border border-white/10 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-accent/50 transition-colors"> <option value="monthly">Monthly</option> <option value="yearly">Yearly</option> </select>
+       </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+       <div>
+        <label for="fDate" class="block text-xs text-textMain/50 mb-1">Next Billing Date</label> <input id="fDate" type="date" required class="w-full bg-surface border border-white/10 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-accent/50 transition-colors">
+       </div>
+       <div>
+        <label for="fCat" class="block text-xs text-textMain/50 mb-1">Category</label> <select id="fCat" class="w-full bg-surface border border-white/10 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-accent/50 transition-colors"> <option value="Entertainment">Entertainment</option> <option value="Productivity">Productivity</option> <option value="Music">Music</option> <option value="Cloud">Cloud</option> <option value="Health">Health</option> <option value="News">News</option> <option value="Other">Other</option> </select>
+       </div>
+      </div>
+      <div>
+       <label for="fNotes" class="block text-xs text-textMain/50 mb-1">Notes (optional)</label> <textarea id="fNotes" rows="2" class="w-full bg-surface border border-white/10 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-accent/50 transition-colors resize-none" placeholder="Family plan, shared..."></textarea>
+      </div><button type="submit" id="formBtn" class="w-full bg-accent hover:bg-accent/80 text-white py-3 rounded-xl text-sm font-semibold transition-colors">Add Subscription</button>
+     </form>
+    </div>
+   </div><!-- Delete Confirm -->
+   <div id="deleteOverlay" class="modal-overlay fixed inset-0 bg-black/70 z-50 items-center justify-center p-4">
+    <div class="bg-card border border-white/10 rounded-2xl w-full max-w-sm p-6 text-center space-y-4">
+     <div class="inline-block p-3 rounded-full bg-red-500/20"><i data-lucide="alert-triangle" class="w-8 h-8 text-red-400"></i>
+     </div>
+     <p class="text-sm">Delete this subscription?</p>
+     <div class="flex gap-3">
+      <button onclick="closeDelete()" class="flex-1 py-2.5 rounded-xl border border-white/10 text-sm hover:bg-white/5 transition-colors">Cancel</button> <button onclick="confirmDelete()" class="flex-1 py-2.5 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-semibold transition-colors">Delete</button>
+     </div>
+    </div>
+   </div>
+  <!-- Toast -->
+  <div id="alertPopup" class="modal-overlay fixed inset-0 bg-black/70 z-50 items-center justify-center p-4">
+    <div class="bg-card border border-white/10 rounded-2xl w-full max-w-md p-6 space-y-4 popup-enter shadow-2xl shadow-black/40">
+
+      <!-- Header -->
+      <div class="flex items-center gap-3">
+        <div class="p-2 rounded-xl bg-accent/20 text-accent text-xl">⚡</div>
+        <div>
+          <h3 class="font-heading text-base font-bold">Pending Payments</h3>
+          <p class="text-xs text-textMain/50">You have upcoming dues</p>
+        </div>
+      </div>
+
+      <!-- Alerts list -->
+      <div id="alertPopupList" class="space-y-2 max-h-60 overflow-auto"></div>
+
+      <!-- Buttons -->
+      <div class="flex gap-2 pt-2">
+        <button onclick="remindLater()" 
+          class="flex-1 bg-white/10 hover:bg-white/20 transition px-4 py-2.5 rounded-xl text-sm">
+          Remind later
+        </button>
+
+        <button onclick="closeAlertPopup()" 
+          class="flex-1 bg-accent hover:bg-accent/80 transition text-white px-4 py-2.5 rounded-xl text-sm font-semibold">
+          Got it
+        </button>
+      </div>
+    </div>
+  </div>
+    <footer class="w-full text-center text-xs text-textMain/40 py-4 border-t border-white/10">
+      Developed by ~ Shankar Prasad Pyke
+    </footer>
+   <div id="toast" class="fixed bottom-20 left-1/2 -translate-x-1/2 bg-accentAlt border border-white/10 text-sm px-5 py-2.5 rounded-xl shadow-lg transition-all opacity-0 pointer-events-none z-50"></div>
+  </div>
+  <script>
+// ===== CONFIG & ELEMENT SDK =====
+const defaultConfig = {
+  app_title: 'Subscription Tracker',
+  background_color: '#1a1a2e',
+  card_color: '#16213e',
+  text_color: '#eaeaea',
+  accent_color: '#e94560',
+  accent_alt_color: '#0f3460',
+  font_family: 'DM Sans',
+  font_size: 14
+};
+
+function applyConfig(config) {
+  const c = { ...defaultConfig, ...config };
+  const font = c.font_family || defaultConfig.font_family;
+  const size = c.font_size || defaultConfig.font_size;
+
+  document.getElementById('appTitle').textContent = c.app_title || defaultConfig.app_title;
+
+  document.documentElement.style.setProperty('--bg', c.background_color);
+  document.documentElement.style.setProperty('--card', c.card_color);
+  document.documentElement.style.setProperty('--text', c.text_color);
+  document.documentElement.style.setProperty('--accent', c.accent_color);
+  document.documentElement.style.setProperty('--accent-alt', c.accent_alt_color);
+
+  document.body.style.backgroundColor = c.background_color;
+  document.body.style.color = c.text_color;
+  document.body.style.fontFamily = `${font}, DM Sans, sans-serif`;
+  document.body.style.fontSize = `${size}px`;
+
+  document.querySelectorAll('header').forEach(el => el.style.backgroundColor = c.card_color);
+  document.querySelectorAll('.bg-card').forEach(el => el.style.backgroundColor = c.card_color);
+  document.querySelectorAll('.bg-accent, #fab, #formBtn').forEach(el => { el.style.backgroundColor = c.accent_color; });
+  document.querySelectorAll('.text-accent').forEach(el => el.style.color = c.accent_color);
+  document.querySelectorAll('.font-heading').forEach(el => el.style.fontFamily = `Space Mono, ${font}, monospace`);
+}
+
+// ===== DATA MANAGEMENT =====
+function getSubscriptions() {
+  try { return JSON.parse(localStorage.getItem('subs') || '[]'); } catch { return []; }
+}
+function saveSubscriptions(subs) { localStorage.setItem('subs', JSON.stringify(subs)); }
+function addSubscription(sub) {
+  const subs = getSubscriptions();
+  sub.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  sub.createdAt = new Date().toISOString();
+  subs.push(sub);
+  saveSubscriptions(subs);
+  return sub;
+}
+function updateSubscription(id, data) {
+  const subs = getSubscriptions();
+  const i = subs.findIndex(s => s.id === id);
+  if (i > -1) { Object.assign(subs[i], data); saveSubscriptions(subs); }
+}
+function deleteSubscription(id) {
+  saveSubscriptions(getSubscriptions().filter(s => s.id !== id));
+}
+
+// ===== HELPERS =====
+function monthlyPrice(sub) {
+  return sub.billingCycle === 'yearly' ? sub.price / 12 : sub.price;
+}
+function calculateMonthlyTotal() {
+  return getSubscriptions().reduce((t, s) => t + monthlyPrice(s), 0);
+}
+function daysUntil(dateStr) {
+  const now = new Date(); now.setHours(0,0,0,0);
+  const d = new Date(dateStr); d.setHours(0,0,0,0);
+  return Math.round((d - now) / 86400000);
+}
+function dueLabel(dateStr) {
+  const d = daysUntil(dateStr);
+  if (d < 0) return { text: `🚨 Overdue (${Math.abs(d)}d)`, cls: 'text-red-400 bg-red-500/20', severity: 'critical' };
+  if (d === 0) return { text: '⚠ Due Today', cls: 'text-yellow-400 bg-yellow-500/20', severity: 'high' };
+  if (d === 1) return { text: '⚠ Due Tomorrow', cls: 'text-orange-400 bg-orange-500/20', severity: 'medium' };
+  if (d <= 7) return { text: `⏰ Due in ${d} days`, cls: 'text-cyan-400 bg-cyan-500/20', severity: 'low' };
+  return { text: `Due in ${d} days`, cls: 'text-emerald-400 bg-emerald-500/20', severity: 'none' };
+}
+function getAlerts() {
+  const subs = getSubscriptions();
+  const alerts = [];
+  subs.forEach(s => {
+    const d = daysUntil(s.nextBillingDate);
+    if (d < 0) alerts.push({ type: 'overdue', sub: s, days: Math.abs(d), severity: 'critical' });
+    else if (d === 0) alerts.push({ type: 'today', sub: s, days: 0, severity: 'high' });
+    else if (d === 1) alerts.push({ type: 'tomorrow', sub: s, days: 1, severity: 'medium' });
+    else if (d <= 7) alerts.push({ type: 'soon', sub: s, days: d, severity: 'low' });
+  });
+  return alerts.sort((a, b) => a.severity.localeCompare(b.severity));
+}
+function requestNotificationPermission() {
+  if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission();
+  }
+}
+function sendNotification(title, options = {}) {
+  if ('Notification' in window && Notification.permission === 'granted') {
+    new Notification(title, { icon: '💳', ...options });
+  }
+}
+function getUpcomingPayments(limit = 5) {
+  return getSubscriptions().sort((a, b) => new Date(a.nextBillingDate) - new Date(b.nextBillingDate)).slice(0, limit);
+}
+function catColor(cat) {
+  const m = { Entertainment: '#e94560', Productivity: '#0f3460', Music: '#8b5cf6', Cloud: '#06b6d4', Health: '#10b981', News: '#f59e0b', Other: '#6b7280' };
+  return m[cat] || m.Other;
+}
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.opacity = '1';
+  setTimeout(() => t.style.opacity = '0', 2000);
+}
+function updateAlertBadges() {
+  const count = getAlerts().length;
+  const badge = document.getElementById('alertBadge');
+  const badgeMobile = document.getElementById('alertBadgeMobile');
+  if (count === 0) {
+    badge.classList.add('hidden');
+    badgeMobile.classList.add('hidden');
+  } else {
+    badge.classList.remove('hidden');
+    badgeMobile.classList.remove('hidden');
+    badge.textContent = count;
+    badgeMobile.textContent = count;
+  }
+}
+
+
+function showAlertPopup() {
+  const alerts = getAlerts();
+
+  if (!alerts.length) {
+    localStorage.removeItem('alertReminderTime');
+    return;
+  }
+
+  const nextReminder = localStorage.getItem('alertReminderTime');
+  const now = Date.now();
+
+  if (nextReminder && now < parseInt(nextReminder)) return;
+
+  const list = document.getElementById('alertPopupList');
+
+  list.innerHTML = alerts.map(a => {
+    let color = 'bg-white/5';
+    if (a.type === 'overdue') color = 'bg-red-500/20 text-red-300';
+    else if (a.type === 'today') color = 'bg-yellow-500/20 text-yellow-300';
+
+    return `<div class="flex items-center justify-between px-3 py-2 rounded-lg ${color}">
+      <span class="text-sm truncate">${a.sub.name}</span>
+      <span class="text-xs font-semibold">₹${a.sub.price.toFixed(2)}</span>
+    </div>`;
+  }).join('');
+
+  document.getElementById('alertPopup').classList.add('active');
+}
+
+
+function remindLater() {
+  const twoHours = 2 * 60 * 60 * 1000;
+  const nextTime = Date.now() + twoHours;
+
+  localStorage.setItem('alertReminderTime', nextTime.toString());
+
+  closeAlertPopup();
+  showToast('Will remind you in 2 hours');
+}
+
+
+function closeAlertPopup() {
+  document.getElementById('alertPopup').classList.remove('active');
+}
+
+// ===== NAVIGATION =====
+let currentView = 'dashboard';
+function switchView(view) {
+  currentView = view;
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById('view-' + view).classList.add('active');
+  document.querySelectorAll('.nav-link').forEach(l => { l.classList.remove('bg-accent/20', 'text-accent'); l.classList.add('text-textMain/60', 'hover:bg-white/5'); });
+  const navMap = { alerts: 'navAlerts', dashboard: 'navDash', subscriptions: 'navSubs', history: 'navHistory' };
+  const active = navMap[view];
+  if (active) {
+    document.getElementById(active).classList.add('bg-accent/20', 'text-accent');
+    document.getElementById(active).classList.remove('text-textMain/60');
+  }
+  if (view === 'alerts') renderAlertsPage();
+  else if (view === 'dashboard') renderDashboard();
+  else if (view === 'subscriptions') renderSubscriptions();
+  else if (view === 'history') renderHistory();
+}
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('active');
+  document.getElementById('sidebarOverlay').classList.toggle('active');
+}
+
+// ===== MODAL =====
+function openModal(id) {
+  const form = document.getElementById('subForm');
+  form.reset();
+  document.getElementById('editId').value = '';
+  if (id) {
+    const sub = getSubscriptions().find(s => s.id === id);
+    if (sub) {
+      document.getElementById('editId').value = sub.id;
+      document.getElementById('fName').value = sub.name;
+      document.getElementById('fPrice').value = sub.price;
+      document.getElementById('fCycle').value = sub.billingCycle;
+      document.getElementById('fDate').value = sub.nextBillingDate;
+      document.getElementById('fCat').value = sub.category;
+      document.getElementById('fNotes').value = sub.notes || '';
+      document.getElementById('modalTitle').textContent = 'Edit Subscription';
+      document.getElementById('formBtn').textContent = 'Save Changes';
+    }
+  } else {
+    document.getElementById('modalTitle').textContent = 'Add Subscription';
+    document.getElementById('formBtn').textContent = 'Add Subscription';
+  }
+  document.getElementById('modalOverlay').classList.add('active');
+}
+function closeModal() { document.getElementById('modalOverlay').classList.remove('active'); }
+
+function handleFormSubmit(e) {
+  e.preventDefault();
+  const data = {
+    name: document.getElementById('fName').value.trim(),
+    price: parseFloat(document.getElementById('fPrice').value),
+    billingCycle: document.getElementById('fCycle').value,
+    nextBillingDate: document.getElementById('fDate').value,
+    category: document.getElementById('fCat').value,
+    notes: document.getElementById('fNotes').value.trim()
+  };
+  const editId = document.getElementById('editId').value;
+  if (editId) {
+    updateSubscription(editId, data);
+    showToast('Subscription updated');
+    updateAlertBadges();
+  } else {
+    addSubscription(data);
+    showToast('Subscription added');
+    updateAlertBadges();
+  }
+  closeModal();
+  if (currentView === 'dashboard') renderDashboard(); else renderSubscriptions();
+}
+
+// ===== DELETE =====
+let pendingDeleteId = null;
+function openDelete(id) { pendingDeleteId = id; document.getElementById('deleteOverlay').classList.add('active'); lucide.createIcons(); }
+function closeDelete() { pendingDeleteId = null; document.getElementById('deleteOverlay').classList.remove('active'); }
+function confirmDelete() {
+  if (pendingDeleteId) { deleteSubscription(pendingDeleteId); showToast('Subscription deleted'); updateAlertBadges(); }
+  closeDelete();
+  if (currentView === 'dashboard') renderDashboard(); else renderSubscriptions();
+}
+
+// ===== MARK AS PAID =====
+function markPaid(id) {
+  const el = document.getElementById(`alert-${id}`);
+  
+  if (el) {
+    el.classList.add('removing');
+
+    setTimeout(() => {
+      processPayment(id);
+    }, 400); // match animation duration
+  } else {
+    processPayment(id);
+  }
+}
+
+function processPayment(id) {
+  const subs = getSubscriptions();
+  const sub = subs.find(s => s.id === id);
+  if (!sub) return;
+
+  if (!sub.paymentHistory) sub.paymentHistory = [];
+
+  sub.paymentHistory.push({
+    paidDate: new Date().toISOString().split('T')[0],
+    amount: sub.price,
+    billingCycle: sub.billingCycle
+  });
+
+  const d = new Date(sub.nextBillingDate);
+  if (sub.billingCycle === 'yearly') d.setFullYear(d.getFullYear() + 1);
+  else d.setMonth(d.getMonth() + 1);
+
+  sub.nextBillingDate = d.toISOString().split('T')[0];
+
+  saveSubscriptions(subs);
+  showToast(`${sub.name} marked as paid`);
+  updateAlertBadges();
+
+  if (currentView === 'dashboard') renderDashboard();
+  else if (currentView === 'subscriptions') renderSubscriptions();
+  else if (currentView === 'alerts') renderAlertsPage();
+  else renderHistory();
+}
+
+// ===== RENDER ALERTS PAGE =====
+function renderAlertsPage() {
+  const alerts = getAlerts();
+  const container = document.getElementById('alertsPageList');
+  const empty = document.getElementById('alertsPageEmpty');
+
+  if (!alerts.length) {
+    container.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+
+  container.innerHTML = alerts.map(a => {
+    let icon = '', msg = '', bgClass = '', borderClass = '', isRingHighlight = false;
+    if (a.type === 'overdue') {
+      icon = '🚨';
+      msg = `${a.sub.name} is overdue by ${a.days} day${a.days > 1 ? 's' : ''}`;
+      bgClass = 'bg-red-500/20';
+      borderClass = 'border-red-500/50';
+      isRingHighlight = true;
+    } else if (a.type === 'today') {
+      icon = '⚠';
+      msg = `${a.sub.name} is due today`;
+      bgClass = 'bg-yellow-500/20';
+      borderClass = 'border-yellow-500/50';
+    } else if (a.type === 'tomorrow') {
+      icon = '⚠';
+      msg = `${a.sub.name} is due tomorrow`;
+      bgClass = 'bg-orange-500/20';
+      borderClass = 'border-orange-500/50';
+    } else if (a.type === 'soon') {
+      icon = '⏰';
+      msg = `${a.sub.name} is due in ${a.days} days`;
+      bgClass = 'bg-cyan-500/20';
+      borderClass = 'border-cyan-500/50';
+    }
+
+    const ringClass = isRingHighlight ? 'ring-2 ring-red-500/40' : '';
+    return `<div id="alert-${a.sub.id}" class="flex items-center gap-4 px-6 py-4 rounded-xl border ${borderClass} ${bgClass} ${ringClass} fade-in">
+      <span class="text-3xl flex-shrink-0">${icon}</span>
+      <div class="flex-1 min-w-0">
+        <p class="text-sm font-semibold truncate">${msg}</p>
+        <p class="text-xs text-textMain/50 mt-1">${a.sub.category} • ₹${a.sub.price.toFixed(2)}/${a.sub.billingCycle === 'yearly' ? 'yr' : 'mo'}</p>
+      </div>
+      <button onclick="markPaid('${a.sub.id}')"
+        class="text-xs px-4 py-2 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors font-semibold">
+        Paid
+      </button>
+      <button onclick="openModal('${a.sub.id}')" class="flex-shrink-0 text-xs px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 transition-colors font-medium">Edit</button>
+    </div>`;
+  }).join('');
+  lucide.createIcons();
+}
+
+// ===== RENDER DASHBOARD =====
+let chartInstance = null;
+function renderDashboard() {
+  const subs = getSubscriptions();
+  const total = calculateMonthlyTotal();
+  document.getElementById('totalSpend').textContent = '₹' + total.toFixed(2);
+  document.getElementById('subCount').textContent = subs.length + ' active subscription' + (subs.length !== 1 ? 's' : '');
+  
+  updateAlertBadges();
+
+
+  // Upcoming
+  const upcoming = getUpcomingPayments(5);
+  const ul = document.getElementById('upcomingList');
+  if (!upcoming.length) {
+    ul.innerHTML = '<p class="text-textMain/40 text-sm text-center py-6">No upcoming payments</p>';
+  } else {
+    ul.innerHTML = upcoming.map(s => {
+      const dl = dueLabel(s.nextBillingDate);
+      return `<div class="flex items-center justify-between bg-surface/50 rounded-xl px-4 py-3">
+        <div class="flex items-center gap-3">
+          <div class="w-2 h-2 rounded-full" style="background:${catColor(s.category)}"></div>
+          <div><p class="text-sm font-medium">${s.name}</p><span class="text-xs px-2 py-0.5 rounded-full ${dl.cls}">${dl.text}</span></div>
+        </div>
+        <span class="font-heading text-sm font-bold">₹${s.price.toFixed(2)}<span class="text-textMain/40 font-normal text-xs">/${s.billingCycle === 'yearly' ? 'yr' : 'mo'}</span></span>
+      </div>`;
+    }).join('');
+  }
+
+  // Chart
+  const catTotals = {};
+  subs.forEach(s => { catTotals[s.category] = (catTotals[s.category] || 0) + monthlyPrice(s); });
+  const cats = Object.keys(catTotals);
+  const chartEl = document.getElementById('categoryChart');
+  const emptyEl = document.getElementById('chartEmpty');
+
+  if (!cats.length) {
+    chartEl.style.display = 'none';
+    emptyEl.classList.remove('hidden');
+    if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+  } else {
+    chartEl.style.display = 'block';
+    emptyEl.classList.add('hidden');
+    if (chartInstance) chartInstance.destroy();
+    chartInstance = new Chart(chartEl, {
+      type: 'doughnut',
+      data: {
+        labels: cats,
+        datasets: [{ data: cats.map(c => +catTotals[c].toFixed(2)), backgroundColor: cats.map(catColor), borderWidth: 0, borderRadius: 4 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, cutout: '65%',
+        plugins: {
+          legend: { position: 'bottom', labels: { color: '#eaeaea', padding: 12, font: { size: 11 }, usePointStyle: true, pointStyleWidth: 8 } },
+          tooltip: { callbacks: { label: ctx => ` ₹${ctx.parsed.toFixed(2)}/mo` } }
+        }
+      }
+    });
+  }
+}
+
+// ===== RENDER SUBSCRIPTIONS =====
+function renderSubscriptions() {
+  const subs = getSubscriptions();
+  const grid = document.getElementById('subsGrid');
+  const empty = document.getElementById('subsEmpty');
+
+  if (!subs.length) {
+    grid.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+
+  grid.innerHTML = subs.sort((a, b) => new Date(a.nextBillingDate) - new Date(b.nextBillingDate)).map(s => {
+    const dl = dueLabel(s.nextBillingDate);
+    return `<div class="card-hover bg-card border border-white/10 rounded-2xl p-5 flex flex-col gap-3 fade-in">
+      <div class="flex items-start justify-between">
+        <div>
+          <h3 class="font-semibold text-base">${s.name}</h3>
+          <span class="inline-block mt-1 text-xs px-2 py-0.5 rounded-full" style="background:${catColor(s.category)}20;color:${catColor(s.category)}">${s.category}</span>
+        </div>
+        <div class="text-right">
+          <p class="font-heading text-lg font-bold">₹${s.price.toFixed(2)}</p>
+          <p class="text-xs text-textMain/40">${s.billingCycle}</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-between text-xs">
+        <span class="${dl.cls} px-2 py-0.5 rounded-full">${dl.text}</span>
+        <span class="text-textMain/40">${s.nextBillingDate}</span>
+      </div>
+      ${s.notes ? `<p class="text-xs text-textMain/40 truncate">${s.notes}</p>` : ''}
+      <div class="flex gap-2 mt-auto pt-2 border-t border-white/5">
+        <button onclick="markPaid('${s.id}')" class="flex-1 text-xs py-2 rounded-lg bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition-colors flex items-center justify-center gap-1"><i data-lucide="check" class="w-3 h-3"></i> Paid</button>
+        <button onclick="openModal('${s.id}')" class="flex-1 text-xs py-2 rounded-lg bg-blue-500/15 text-blue-400 hover:bg-blue-500/25 transition-colors flex items-center justify-center gap-1"><i data-lucide="pencil" class="w-3 h-3"></i> Edit</button>
+        <button onclick="openDelete('${s.id}')" class="flex-1 text-xs py-2 rounded-lg bg-red-500/15 text-red-400 hover:bg-red-500/25 transition-colors flex items-center justify-center gap-1"><i data-lucide="trash-2" class="w-3 h-3"></i> Delete</button>
+      </div>
+    </div>`;
+  }).join('');
+  lucide.createIcons();
+}
+
+// ===== RENDER PAYMENT HISTORY =====
+function renderHistory() {
+  const subs = getSubscriptions();
+  const container = document.getElementById('historyContainer');
+  const empty = document.getElementById('historyEmpty');
+  
+  // Filter subscriptions with payment history
+  const withHistory = subs.filter(s => s.paymentHistory && s.paymentHistory.length > 0);
+  
+  if (!withHistory.length) {
+    container.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+  
+  container.innerHTML = withHistory.map(s => {
+    const sorted = [...s.paymentHistory].sort((a, b) => new Date(b.paidDate) - new Date(a.paidDate));
+    const total = sorted.reduce((sum, p) => sum + p.amount, 0);
+    
+    return `<div class="bg-card border border-white/10 rounded-2xl p-6 fade-in">
+      <div class="flex items-start justify-between mb-4">
+        <div>
+          <h3 class="font-semibold text-lg">${s.name}</h3>
+          <span class="inline-block mt-1 text-xs px-2 py-0.5 rounded-full" style="background:${catColor(s.category)}20;color:${catColor(s.category)}">${s.category}</span>
+        </div>
+        <div class="text-right">
+          <p class="text-textMain/40 text-xs">Total Paid</p>
+          <p class="font-heading text-lg font-bold">₹${total.toFixed(2)}</p>
+        </div>
+      </div>
+      <div class="space-y-2 border-t border-white/5 pt-4">
+        ${sorted.map(p => `<div class="flex items-center justify-between text-sm">
+          <span class="text-textMain/60">${p.paidDate}</span>
+          <span class="font-medium">₹${p.amount.toFixed(2)} <span class="text-textMain/40 text-xs font-normal">(${p.billingCycle})</span></span>
+        </div>`).join('')}
+      </div>
+    </div>`;
+  }).join('');
+  lucide.createIcons();
+}
+
+// ===== INIT =====
+lucide.createIcons();
+requestNotificationPermission();
+updateAlertBadges();
+switchView('dashboard');
+
+setTimeout(() => {
+  showAlertPopup();
+}, 500);
+</script>
+</html>
